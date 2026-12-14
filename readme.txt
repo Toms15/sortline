@@ -29,7 +29,7 @@ Choose the sortable post types in Tools > Content Order, then open Reorder under
 * **New posts go first**, however they are created, without touching the order of the others.
 * **Sticky posts** stay where the manual order puts them.
 * **Nothing locked in**: the order is stored in each post's `menu_order`, a WordPress field. Deactivating the plugin removes nothing; deleting it removes only its settings.
-* **Multisite** ready, translation ready (Italian included), no external requests and no tracking.
+* **Multisite** ready, translation ready, no external requests and no tracking.
 
 = Credits =
 

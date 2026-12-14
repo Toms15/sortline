@@ -58,7 +58,8 @@ PHP code lives in the `Sortline` namespace.
 
 - Source strings are in English, text domain `sortline`, translatable with the WordPress i18n functions; add a `translators:` comment for every placeholder.
 - JavaScript strings go through `wp.i18n` with `wp_set_script_translations()`.
-- The language files in `languages/` are generated, never edited by hand except for the translations in the `.po` files. After adding, changing or removing a string, run `npm run i18n` (wp-env must be running): it regenerates `sortline.pot`, updates every `.po` from it, and rebuilds the `.mo` and the JavaScript JSON files. With no string changed it leaves the files as they were. It skips the paths `.distignore` lists, so whatever does not ship is not translated. Translate the new strings in each `.po` (the it_IT one following `GLOSSARY.md`), then run `npm run i18n` again. The tests fail while the `.pot` misses a string or the it_IT translation is incomplete.
+- Translations are managed on [translate.wordpress.org](https://translate.wordpress.org/), which reads the strings from the code and delivers the approved ones as language packs. The repository and the package hold no translation file (`.po`, `.mo`, `.pot`, `.l10n.php`, script JSON) and no tool to generate them.
+- PHPCS (`WordPress.WP.I18n`) checks the text domain and the `translators:` comments in PHP; it does not read JavaScript, so check those by eye in review.
 
 ## JavaScript and CSS
 

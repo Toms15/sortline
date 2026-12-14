@@ -109,6 +109,11 @@ test.describe( 'readme.txt and the plugin header', () => {
 		expect( description ).toContain( 'Copyright (c) 2023 Phosphor Icons' );
 	} );
 
+	test( 'say the plugin is translation ready, without promising a bundled translation', () => {
+		expect( section( 'Description' ) ).toContain( 'translation ready' );
+		expect( README ).not.toMatch( /Italian/i );
+	} );
+
 	test( 'explain the installation step by step', () => {
 		const steps = section( 'Installation' ).match( /^\d+\. .+$/gm ) ?? [];
 		expect( steps.length ).toBeGreaterThanOrEqual( 3 );

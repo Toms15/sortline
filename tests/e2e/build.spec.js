@@ -26,7 +26,11 @@ const ACTIVATION_LIMIT = 10_000;
 const PENDING_ACTIVATION_CAP = 100_000;
 
 // Top-level entries the distributable plugin may contain.
-const SHIPPED_ENTRIES = [ 'sortline.php', 'uninstall.php', 'readme.txt', 'includes', 'assets', 'languages' ];
+const SHIPPED_ENTRIES = [ 'sortline.php', 'uninstall.php', 'readme.txt', 'includes', 'assets' ];
+
+// Translation files, by the names WordPress gives them. The JSON ones hold a script's strings:
+// <text domain>-<locale>-<script hash or handle>.json.
+const TRANSLATION_FILE = /\.(po|mo|pot|l10n\.php)$|(^|\/)sortline-[a-z]{2,3}(_[A-Za-z0-9_]+)?-[^/]+\.json$/;
 
 /**
  * Lists the files under a directory, relative to it, sorted.
@@ -137,6 +141,18 @@ test.describe( 'Distributable package', () => {
 				expect( file, `"${ file }" must not ship` ).not.toMatch( pattern );
 			}
 		}
+	} );
+
+	test( 'neither the repository nor the package holds translation files: they come from translate.wordpress.org', () => {
+		for ( const name of [ 'sortline.pot', 'sortline-it_IT.po', 'sortline-it_IT.mo', 'sortline-it_IT.l10n.php', 'sortline-it_IT-1e1c0896c787f2588cae8075e8d28190.json' ] ) {
+			expect( `languages/${ name }` ).toMatch( TRANSLATION_FILE );
+		}
+
+		build( [ '--zip' ] );
+		const zipped = execFileSync( 'unzip', [ '-Z1', ZIP ], { encoding: 'utf8' } ).trim().split( '\n' );
+		expect( zipped ).toContain( 'sortline/sortline.php' );
+		const files = [ ...trackedFiles(), ...listFiles( BUILD_DIR ), ...zipped ];
+		expect( files.filter( ( file ) => TRANSLATION_FILE.test( file ) ) ).toEqual( [] );
 	} );
 
 	test( 'nothing in the code, the tests or the build carries the name used before Sortline', () => {
