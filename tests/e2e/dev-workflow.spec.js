@@ -204,6 +204,37 @@ test.describe( 'Local git hooks (lefthook)', () => {
 	} );
 } );
 
+test.describe( 'PHPCS on translatable strings', () => {
+	/**
+	 * Runs PHPCS, with the repository's ruleset, on a file of the plugin holding one statement.
+	 *
+	 * @param {string} statement
+	 * @return {string[]} The WordPress.WP.I18n sniffs it breaks.
+	 */
+	function i18nFindings( statement ) {
+		const result = spawnSync( 'vendor/bin/phpcs', [ '-q', '--report=json', '--stdin-path=includes/probe.php', '-' ], {
+			cwd: ROOT,
+			encoding: 'utf8',
+			input: `${ GOOD_PHP }\n${ statement }\n`,
+		} );
+		const files = Object.values( JSON.parse( result.stdout ).files );
+		expect( files ).toHaveLength( 1 );
+		return files[ 0 ].messages.map( ( message ) => message.source ).filter( ( source ) => source.startsWith( 'WordPress.WP.I18n.' ) );
+	}
+
+	test( 'only the sortline text domain is accepted', () => {
+		expect( i18nFindings( "esc_html_e( 'Reorder', 'sortline' );" ) ).toEqual( [] );
+		expect( i18nFindings( "esc_html_e( 'Reorder', 'another-domain' );" ) ).toEqual( [ 'WordPress.WP.I18n.TextDomainMismatch' ] );
+		expect( i18nFindings( "esc_html_e( 'Reorder' );" ) ).toEqual( [ 'WordPress.WP.I18n.MissingArgDomain' ] );
+	} );
+
+	test( 'a string with a placeholder needs a translators: comment', () => {
+		const statement = "printf( esc_html__( 'Reorder %s', 'sortline' ), 'x' );";
+		expect( i18nFindings( `/* translators: %s: post type. */\n${ statement }` ) ).toEqual( [] );
+		expect( i18nFindings( statement ) ).toEqual( [ 'WordPress.WP.I18n.MissingTranslatorsComment' ] );
+	} );
+} );
+
 test.describe( 'CI workflow', () => {
 	const workflow = YAML.parse( fs.readFileSync( path.join( ROOT, '.github/workflows/test.yml' ), 'utf8' ) );
 

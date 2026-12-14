@@ -124,6 +124,11 @@ test.describe( 'README.md', () => {
 		expect( names( features, '-' ) ).toEqual( fromTxt );
 	} );
 
+	test( 'says the plugin is translation ready, without a bundled translation or a script to generate one', () => {
+		expect( section( 'Features' ) ).toContain( 'translation ready' );
+		expect( README ).not.toMatch( /Italian|i18n/i );
+	} );
+
 	test( 'explains installing from the directory and from a zip', () => {
 		const installation = section( 'Installation' );
 		expect( installation ).toContain( 'Plugins > Add New' );

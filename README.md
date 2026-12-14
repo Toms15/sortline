@@ -29,7 +29,7 @@ Choose the **sortable post types** in Tools > Content Order, then open **Reorder
 - **New posts go first**, however they are created, without touching the order of the others.
 - **Sticky posts** stay where the manual order puts them.
 - **Nothing locked in**: the order is stored in each post's `menu_order`, a WordPress field. Deactivating the plugin removes nothing; deleting it removes only its settings.
-- **Multisite** ready, translation ready (Italian included), no external requests and no tracking.
+- **Multisite** ready, translation ready, no external requests and no tracking.
 
 ## Screenshots
 
@@ -146,8 +146,6 @@ Log in at <http://localhost:8888/wp-admin/> with `admin` / `password`. Stop the 
 ### Checks
 
 `npm test` runs everything CI runs: PHPCS, Plugin Check on the build, PHPUnit (single site and multisite) and Playwright. It starts wp-env if it is not running. Run it before opening a pull request: the pre-push hook runs every check but Playwright. CI runs it twice, on the latest WordPress and on the minimum in `Requires at least`; to run it on the minimum locally, start from a clean database with `WP_ENV_CORE=$(node bin/wp-min-version.mjs --core) npx wp-env clean development` (the minimum does not run on a database a newer WordPress has upgraded), then use `WP_ENV_CORE=$(node bin/wp-min-version.mjs --core) npm test`, and `npm run env:start` to go back to the latest.
-
-After changing a translatable string, run `npm run i18n` with wp-env running; see [`CODING_STANDARDS.md`](CODING_STANDARDS.md).
 
 ### Release
 
