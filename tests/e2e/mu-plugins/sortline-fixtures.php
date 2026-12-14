@@ -184,6 +184,51 @@ function sortline_fixtures_break_save( string $query ): string {
 add_filter( 'query', 'sortline_fixtures_break_save' );
 
 /**
+ * Records the HTTP requests WordPress is about to send, and answers them itself, for a browser test that asks for it.
+ *
+ * Only the requests that carry the `X-Sortline-Fixtures-Record-Http` header are
+ * recorded: a test that needs a site with no `sortline*` option can't ask through
+ * one. Each is stored with whether a copy of the plugin is among its callers, and
+ * gets an empty JSON answer instead of going out, so a slow or missing connection
+ * to WordPress.org (WordPress checks for updates on the plugin screens) neither
+ * slows the page down nor prints a warning.
+ *
+ * @param false|array|\WP_Error $response Answer to use instead of sending the request.
+ * @param array                 $args     Request arguments.
+ * @param string                $url      Request URL.
+ * @return false|array|\WP_Error Answer.
+ */
+function sortline_fixtures_record_http_request( $response, array $args, string $url ) {
+	if ( ! isset( $_SERVER['HTTP_X_SORTLINE_FIXTURES_RECORD_HTTP'] ) ) {
+		return $response;
+	}
+
+	// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_debug_backtrace -- Tells who sends the request.
+	$callers   = array_column( debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS ), 'file' );
+	$by_plugin = array_filter( $callers, static fn( string $file ): bool => str_starts_with( $file, WP_PLUGIN_DIR . '/sortline' ) );
+	$recorded  = get_transient( 'sortline_fixtures_http_requests' );
+	$recorded  = is_array( $recorded ) ? $recorded : array();
+
+	$recorded[] = array(
+		'url'       => $url,
+		'by_plugin' => (bool) $by_plugin,
+	);
+	set_transient( 'sortline_fixtures_http_requests', $recorded, HOUR_IN_SECONDS );
+
+	return array(
+		'headers'  => array(),
+		'body'     => '{}',
+		'response' => array(
+			'code'    => 200,
+			'message' => 'OK',
+		),
+		'cookies'  => array(),
+		'filename' => null,
+	);
+}
+add_filter( 'pre_http_request', 'sortline_fixtures_record_http_request', 10, 3 );
+
+/**
  * Registers the REST route the browser tests use to prepare and restore their data.
  *
  * One request runs a list of operations in order, so a `beforeEach` costs one
@@ -422,6 +467,26 @@ function sortline_fixtures_operations(): array {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Must see the stored options.
 			$names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_name", $wpdb->esc_like( (string) $op['prefix'] ) . '%' ) );
 			return array_values( $names );
+		},
+		// The HTTP requests recorded since the last call (see sortline_fixtures_record_http_request()).
+		'take_http_requests'   => static function (): array {
+			$recorded = get_transient( 'sortline_fixtures_http_requests' );
+			delete_transient( 'sortline_fixtures_http_requests' );
+			return is_array( $recorded ) ? $recorded : array();
+		},
+		// The debug log from a byte on, and its size. Fails where errors are not logged, or a
+		// test that expects none would pass without checking anything.
+		'read_debug_log'       => static function ( array $op ): array {
+			if ( ! WP_DEBUG || ! WP_DEBUG_LOG ) {
+				throw new RuntimeException( 'WP_DEBUG and WP_DEBUG_LOG must be on.' );
+			}
+			$file = (string) ini_get( 'error_log' );
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A local file.
+			$log = file_exists( $file ) ? (string) file_get_contents( $file ) : '';
+			return array(
+				'size' => strlen( $log ),
+				'text' => substr( $log, (int) ( $op['from'] ?? 0 ) ),
+			);
 		},
 		// Creates a user, after deleting any left by an interrupted run.
 		'create_user'          => static function ( array $op ): int {
