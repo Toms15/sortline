@@ -3,7 +3,27 @@ const { execFileSync } = require( 'node:child_process' );
 const fs = require( 'node:fs' );
 const path = require( 'node:path' );
 const { test, expect } = require( '@playwright/test' );
-const { BUILD_DIR, ROOT, ZIP, ZIP_INSTALL_ROW, build, installZipThroughAdmin, removeZipInstall } = require( './utils/zip-install' );
+const { runFixture, runFixtures } = require( './utils/fixtures' );
+const { readOptions, restoreOptions } = require( './utils/options' );
+const {
+	BUILD_DIR,
+	ROOT,
+	ZIP,
+	ZIP_INSTALL_DIR,
+	ZIP_INSTALL_ROW,
+	activateUploadedZip,
+	build,
+	installZipThroughAdmin,
+	removeZipInstall,
+	uploadZipThroughAdmin,
+} = require( './utils/zip-install' );
+
+// Longest the activation may take on a site that never had the plugin, from the click to the
+// "Plugin activated." notice. It takes about a second: the rest is room for a slow CI runner.
+const ACTIVATION_LIMIT = 10_000;
+
+// Longest the cleanup waits for an activation that went over the limit to end on the server.
+const PENDING_ACTIVATION_CAP = 100_000;
 
 // Top-level entries the distributable plugin may contain.
 const SHIPPED_ENTRIES = [ 'sortline.php', 'uninstall.php', 'readme.txt', 'includes', 'assets', 'languages' ];
@@ -31,6 +51,24 @@ function trackedFiles() {
 	return execFileSync( 'git', [ 'ls-files', '-z' ], { cwd: ROOT, encoding: 'utf8' } )
 		.split( '\0' )
 		.filter( Boolean );
+}
+
+/**
+ * Returns what an admin screen shows besides its own content: the text printed around it,
+ * outside any notice too, and the notices. WordPress's update nag is left out.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @return {Promise<string[]>}
+ */
+async function textAroundScreen( page ) {
+	const printed = await page.locator( '#wpbody-content' ).evaluate( ( content ) =>
+		Array.from( content.childNodes )
+			.filter( ( node ) => ! ( node instanceof Element && node.matches( 'script, style, #screen-meta, #screen-meta-links, .wrap, .notice, .update-nag' ) ) )
+			.map( ( node ) => node.textContent?.trim() ?? '' )
+			.filter( Boolean )
+	);
+	const notices = await page.locator( '#wpbody-content .notice:not(.inline, .update-nag) > p' ).filter( { visible: true } ).allInnerTexts();
+	return [ ...printed, ...notices ];
 }
 
 test.describe( 'Distributable package', () => {
@@ -191,6 +229,66 @@ test.describe( 'Distributable package', () => {
 			await expect( row.locator( '.plugin-title strong' ) ).toHaveText( 'Sortline' );
 			const body = await page.locator( 'body' ).innerText();
 			expect( body ).not.toMatch( /(Fatal error|Parse error|Warning|Notice|Deprecated):\s/ );
+		} );
+
+		test( 'activates in a few seconds on a site without any sortline option, with no output, logged error or HTTP request', async ( {
+			page,
+		} ) => {
+			// Room for the upload and for the cleanup to wait for an activation that hangs.
+			test.setTimeout( PENDING_ACTIVATION_CAP + 80_000 );
+			build( [ '--zip' ] );
+
+			const names = await runFixture( 'list_options', { prefix: 'sortline' } );
+			const saved = await readOptions( names );
+			/** @type {Promise<any>} */
+			let activation = Promise.resolve();
+			page.on( 'request', ( request ) => {
+				if ( request.url().includes( 'plugins.php?action=activate' ) ) {
+					activation = request.response().catch( () => null );
+				}
+			} );
+			try {
+				await uploadZipThroughAdmin( page );
+
+				// No copy of the plugin is active now, so nothing writes its options again. Those of
+				// the fixtures go too: the name of the zip's folder was only needed by the upload.
+				const left = await runFixture( 'list_options', { prefix: 'sortline' } );
+				await restoreOptions( left.map( ( /** @type {string} */ name ) => [ name, null ] ) );
+				const [ , options, { size } ] = await runFixtures( [
+					// With no record of the last check, WordPress looks for updates on the plugin screens.
+					{ op: 'restore_option', name: '_site_transient_update_plugins', value: null },
+					{ op: 'list_options', prefix: 'sortline' },
+					{ op: 'read_debug_log' },
+					{ op: 'take_http_requests' },
+				] );
+				expect( options ).toEqual( [] );
+
+				await page.setExtraHTTPHeaders( { 'X-Sortline-Fixtures-Record-Http': '1' } );
+				const start = Date.now();
+				await activateUploadedZip( page, ACTIVATION_LIMIT );
+				expect( Date.now() - start, 'milliseconds the activation took' ).toBeLessThan( ACTIVATION_LIMIT );
+				await page.setExtraHTTPHeaders( {} );
+
+				await expect( page.locator( ZIP_INSTALL_ROW ) ).toHaveClass( /\bactive\b/ );
+				const body = await page.locator( 'body' ).innerText();
+				expect( body ).not.toMatch( /(Fatal error|Parse error|Warning|Notice|Deprecated):\s/ );
+				expect( await textAroundScreen( page ) ).toEqual( [ 'Plugin activated.' ] );
+
+				const [ log, requests ] = await runFixtures( [ { op: 'read_debug_log', from: size }, { op: 'take_http_requests' } ] );
+				expect( log.text ).toBe( '' );
+				// WordPress's own check for updates: proof that requests are recorded.
+				expect( requests ).not.toEqual( [] );
+				expect( requests.filter( ( /** @type {{ by_plugin: boolean }} */ request ) => request.by_plugin ) ).toEqual( [] );
+			} finally {
+				// An activation still running would write its old list of active plugins over the
+				// one left by the cleanup.
+				await Promise.race( [ activation, new Promise( ( resolve ) => setTimeout( resolve, PENDING_ACTIVATION_CAP ).unref() ) ] );
+
+				// Put the options back while no copy of the plugin is active, so none reacts to them.
+				await runFixtures( [ { op: 'deactivate_plugin', plugin: `${ ZIP_INSTALL_DIR }/sortline.php` } ] );
+				const created = await runFixture( 'list_options', { prefix: 'sortline' } );
+				await restoreOptions( [ ...created.map( ( /** @type {string} */ name ) => [ name, null ] ), ...Object.entries( saved ) ] );
+			}
 		} );
 	} );
 } );

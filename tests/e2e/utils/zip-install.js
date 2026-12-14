@@ -42,12 +42,13 @@ async function removeZipInstall() {
 }
 
 /**
- * Uploads the zip built by `npm run zip` on Plugins > Add New and activates it in place of
- * the working copy, since only one copy of the plugin can be active at a time.
+ * Uploads the zip built by `npm run zip` on Plugins > Add New, with the working copy
+ * deactivated, since only one copy of the plugin can be active at a time. The page is left
+ * on the "Activate Plugin" link.
  *
  * @param {import('@playwright/test').Page} page
  */
-async function installZipThroughAdmin( page ) {
+async function uploadZipThroughAdmin( page ) {
 	await runFixtures( [
 		{ op: 'deactivate_plugin', plugin: 'sortline/sortline.php' },
 		{ op: 'restore_option', name: ZIP_INSTALL_OPTION, value: ZIP_INSTALL_DIR },
@@ -59,8 +60,27 @@ async function installZipThroughAdmin( page ) {
 	await page.locator( '#install-plugin-submit' ).click();
 
 	await expect( page.locator( '.wrap' ) ).toContainText( 'Plugin installed successfully.' );
-	await page.getByRole( 'link', { name: 'Activate Plugin' } ).click();
-	await expect( page.locator( '#message' ) ).toContainText( 'Plugin activated.' );
+}
+
+/**
+ * Activates the copy just uploaded with uploadZipThroughAdmin().
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {number}                          [timeout] Milliseconds the activation may take; Playwright's defaults without it.
+ */
+async function activateUploadedZip( page, timeout ) {
+	await page.getByRole( 'link', { name: 'Activate Plugin' } ).click( { timeout } );
+	await expect( page.locator( '#message' ) ).toContainText( 'Plugin activated.', { timeout } );
+}
+
+/**
+ * Uploads the zip built by `npm run zip` and activates it in place of the working copy.
+ *
+ * @param {import('@playwright/test').Page} page
+ */
+async function installZipThroughAdmin( page ) {
+	await uploadZipThroughAdmin( page );
+	await activateUploadedZip( page );
 }
 
 module.exports = {
@@ -70,7 +90,9 @@ module.exports = {
 	ZIP_INSTALL_DIR,
 	ZIP_INSTALL_OPTION,
 	ZIP_INSTALL_ROW,
+	activateUploadedZip,
 	build,
 	installZipThroughAdmin,
 	removeZipInstall,
+	uploadZipThroughAdmin,
 };
