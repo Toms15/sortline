@@ -33,14 +33,3 @@ require_once __DIR__ . '/includes/pause.php';
 require_once __DIR__ . '/includes/query-order.php';
 require_once __DIR__ . '/includes/query-loop-block.php';
 require_once __DIR__ . '/includes/uninstall.php';
-
-/**
- * Registers the plugin translations, so bundled language files are found.
- *
- * @return void
- */
-function load_textdomain(): void {
-	// phpcs:ignore PluginCheck.CodeAnalysis.DiscouragedFunctions.load_plugin_textdomainFound -- Registers the translations bundled in /languages.
-	load_plugin_textdomain( 'sortline', false, dirname( plugin_basename( PLUGIN_FILE ) ) . '/languages' );
-}
-add_action( 'init', __NAMESPACE__ . '\load_textdomain' );

@@ -15,5 +15,9 @@ setup( 'log in as admin', async ( { page } ) => {
 
 	// A run of the WordPress.org screenshots stopped halfway would leave the site with
 	// their post types instead of the test ones (see tests/e2e/screenshots.spec.js).
-	await runFixtures( [ { op: 'restore_option', name: 'sortline_fixtures_screenshots', value: null } ] );
+	// One of the language pack tests would leave it in another language.
+	await runFixtures( [
+		{ op: 'restore_option', name: 'sortline_fixtures_screenshots', value: null },
+		{ op: 'remove_language_pack' },
+	] );
 } );

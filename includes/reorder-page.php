@@ -340,7 +340,7 @@ function enqueue_reorder_assets(): void {
 		VERSION,
 		array( 'in_footer' => true )
 	);
-	wp_set_script_translations( REORDER_SCRIPT_HANDLE, 'sortline', plugin_dir_path( PLUGIN_FILE ) . 'languages' );
+	wp_set_script_translations( REORDER_SCRIPT_HANDLE, 'sortline' );
 }
 
 /**

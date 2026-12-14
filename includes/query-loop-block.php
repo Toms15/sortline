@@ -49,6 +49,6 @@ function enqueue_query_loop_script(): void {
 		) . ';',
 		'before'
 	);
-	wp_set_script_translations( QUERY_LOOP_SCRIPT_HANDLE, 'sortline', plugin_dir_path( PLUGIN_FILE ) . 'languages' );
+	wp_set_script_translations( QUERY_LOOP_SCRIPT_HANDLE, 'sortline' );
 }
 add_action( 'enqueue_block_editor_assets', __NAMESPACE__ . '\enqueue_query_loop_script' );
