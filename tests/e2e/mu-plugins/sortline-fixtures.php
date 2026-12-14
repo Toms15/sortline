@@ -229,6 +229,71 @@ function sortline_fixtures_record_http_request( $response, array $args, string $
 add_filter( 'pre_http_request', 'sortline_fixtures_record_http_request', 10, 3 );
 
 /**
+ * Shows the site in another language while the `sortline_fixtures_locale` option holds a locale.
+ *
+ * WPLANG only accepts the languages WordPress itself is installed in.
+ *
+ * @param string $locale Locale.
+ * @return string Locale to use.
+ */
+function sortline_fixtures_locale( string $locale ): string {
+	$fixture = (string) get_option( 'sortline_fixtures_locale', '' );
+
+	return '' === $fixture ? $locale : $fixture;
+}
+add_filter( 'locale', 'sortline_fixtures_locale' );
+
+/**
+ * Logs the plugin's strings that are translated before `init`.
+ *
+ * WordPress reports them itself (`_load_textdomain_just_in_time`), but only from
+ * 6.7 on: this also covers the older versions the plugin supports.
+ *
+ * @param string $translation Translated string.
+ * @param string $text        Source string.
+ * @return string The translated string, unchanged.
+ */
+function sortline_fixtures_log_early_translation( string $translation, string $text ): string {
+	if ( ! did_action( 'init' ) ) {
+		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Read by the browser tests.
+		error_log( "Sortline fixtures: string translated before init: {$text}" );
+	}
+
+	return $translation;
+}
+foreach ( array( 'gettext', 'gettext_with_context', 'ngettext', 'ngettext_with_context' ) as $sortline_fixtures_hook ) {
+	add_filter( "{$sortline_fixtures_hook}_sortline", 'sortline_fixtures_log_early_translation', 10, 2 );
+}
+
+/**
+ * Translates a string of the plugin too early, for the browser test that checks this is noticed.
+ *
+ * @return void
+ */
+function sortline_fixtures_translate_early(): void {
+	if ( isset( $_SERVER['HTTP_X_SORTLINE_FIXTURES_TRANSLATE_EARLY'] ) ) {
+		__( 'Order saved.', 'sortline' );
+	}
+}
+add_action( 'plugins_loaded', 'sortline_fixtures_translate_early' );
+
+/**
+ * Deletes the language pack written by add_language_pack, with the folders it was alone in.
+ *
+ * @return void
+ */
+function sortline_fixtures_remove_language_pack(): void {
+	foreach ( (array) glob( WP_LANG_DIR . '/plugins/sortline-*' ) as $file ) {
+		wp_delete_file( $file );
+	}
+	foreach ( array( WP_LANG_DIR . '/plugins', WP_LANG_DIR ) as $folder ) {
+		if ( is_dir( $folder ) && array( '.', '..' ) === scandir( $folder ) ) {
+			rmdir( $folder ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- An empty folder of the test site.
+		}
+	}
+}
+
+/**
  * Registers the REST route the browser tests use to prepare and restore their data.
  *
  * One request runs a list of operations in order, so a `beforeEach` costs one
@@ -487,6 +552,49 @@ function sortline_fixtures_operations(): array {
 				'size' => strlen( $log ),
 				'text' => substr( $log, (int) ( $op['from'] ?? 0 ) ),
 			);
+		},
+		// Writes a language pack of the plugin where WordPress installs those of translate.wordpress.org,
+		// and puts the site in its language. `strings` are the PHP ones, `scripts` those of each script,
+		// keyed by its path in the plugin.
+		'add_language_pack'    => static function ( array $op ): bool {
+			require_once ABSPATH . WPINC . '/pomo/mo.php';
+
+			sortline_fixtures_remove_language_pack();
+			$locale = (string) $op['locale'];
+			$base   = WP_LANG_DIR . "/plugins/sortline-{$locale}";
+			sortline_fixtures_check( wp_mkdir_p( dirname( $base ) ) );
+
+			$mo = new MO();
+			foreach ( (array) $op['strings'] as $text => $translation ) {
+				$mo->add_entry(
+					array(
+						'singular'     => $text,
+						'translations' => array( $translation ),
+					)
+				);
+			}
+			sortline_fixtures_check( $mo->export_to_file( "{$base}.mo" ) );
+
+			foreach ( (array) $op['scripts'] as $script => $strings ) {
+				$messages = array( '' => array( 'lang' => $locale ) );
+				foreach ( $strings as $text => $translation ) {
+					$messages[ $text ] = array( $translation );
+				}
+				$json = array(
+					'domain'      => 'messages',
+					'locale_data' => array( 'messages' => $messages ),
+				);
+				// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- A file of the test site.
+				sortline_fixtures_check( file_put_contents( $base . '-' . md5( $script ) . '.json', wp_json_encode( $json ) ) );
+			}
+
+			update_option( 'sortline_fixtures_locale', $locale );
+			return true;
+		},
+		'remove_language_pack' => static function (): bool {
+			delete_option( 'sortline_fixtures_locale' );
+			sortline_fixtures_remove_language_pack();
+			return true;
 		},
 		// Creates a user, after deleting any left by an interrupted run.
 		'create_user'          => static function ( array $op ): int {

@@ -326,6 +326,7 @@ class ReorderPageTest extends WP_UnitTestCase {
 		$this->assertSame( \Sortline\VERSION, $script->ver );
 		$this->assertSame( array( 'jquery', 'jquery-ui-sortable', 'wp-a11y', 'wp-i18n' ), $script->deps );
 		$this->assertSame( 'sortline', $script->textdomain );
+		$this->assertSame( '', $script->translations_path, 'Translations come from the language packs, not from a folder of the plugin.' );
 		$this->assertSame( 1, $script->extra['group'] ?? null, 'Printed in the footer.' );
 		wp_dequeue_script( 'sortline-reorder' );
 	}

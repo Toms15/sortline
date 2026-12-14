@@ -45,6 +45,20 @@ class QueryLoopBlockTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The script is translatable, with the translations of the language packs.
+	 */
+	public function test_script_is_translated_by_the_language_packs(): void {
+		update_option( SETTINGS_OPTION, array( 'post' ) );
+
+		enqueue_query_loop_script();
+
+		$script = wp_scripts()->registered[ QUERY_LOOP_SCRIPT_HANDLE ];
+		$this->assertContains( 'wp-i18n', $script->deps );
+		$this->assertSame( 'sortline', $script->textdomain );
+		$this->assertSame( '', $script->translations_path, 'Translations come from the language packs, not from a folder of the plugin.' );
+	}
+
+	/**
 	 * With no post type ordinabile the toggle could not show, so the script does not load.
 	 */
 	public function test_script_is_skipped_when_no_post_type_is_sortable(): void {
